@@ -340,7 +340,7 @@
         </div>
     </div>
 
-    <!-- JavaScript Logic -->
+   <!-- JavaScript Logic -->
     <script>
         const SUPABASE_URL = "https://uahepttofqbbgzysfyqc.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_Ibh4P-BuQxTtLLBIEtHwQg_8sJtDh5w";
@@ -695,8 +695,12 @@
                     bulanStr = d.toLocaleDateString('id-ID', { month: 'long' }).toUpperCase();
                 }
 
+                const txVal = log.receipt_issued ? log.receipt_issued.toString().trim().toUpperCase() : '-';
+
                 return {
                     "No": index + 1,
+                    "Site": log.site_name || '-',
+                    "Transaksi": txVal,
                     "Tanggal": tglStr,
                     "Jam": jamStr,
                     "Shift": shiftStr,
