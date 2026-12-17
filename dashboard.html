@@ -340,7 +340,7 @@
         </div>
     </div>
 
-   <!-- JavaScript Logic -->
+<!-- JavaScript Logic -->
     <script>
         const SUPABASE_URL = "https://uahepttofqbbgzysfyqc.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_Ibh4P-BuQxTtLLBIEtHwQg_8sJtDh5w";
@@ -353,9 +353,27 @@
         let currentPage = 1;
         let rowsPerPage = 30;
 
+        function getLocalDateInputValue(dateObj = new Date()) {
+            const year = dateObj.getFullYear();
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function parseLocalDayBoundary(dateStr, isEndOfDay = false) {
+            if (!dateStr) return null;
+            const parts = dateStr.split('-').map(Number);
+            if (parts.length !== 3 || parts.some(isNaN)) return null;
+            const [year, month, day] = parts;
+            if (isEndOfDay) {
+                return new Date(year, month - 1, day, 23, 59, 59, 999);
+            }
+            return new Date(year, month - 1, day, 0, 0, 0, 0);
+        }
+
         // Set Default Tanggal Filter ke Hari Ini Secara Realtime saat Halaman Dimuat
         function setDefaultDate() {
-            const today = new Date().toISOString().split('T')[0];
+            const today = getLocalDateInputValue(new Date());
             document.getElementById('startDate').value = today;
             document.getElementById('endDate').value = today;
         }
@@ -365,14 +383,14 @@
                 .from('fuel_logs')
                 .select('*')
                 .order('created_at', { ascending: false })
-                .limit(500);
+                .limit(5000);
 
             if (error) {
                 console.error("Error fetching logs:", error);
                 return;
             }
 
-            allLogs = data;
+            allLogs = Array.isArray(data) ? data : [];
             renderTable();
         }
 
@@ -384,38 +402,42 @@
         }
 
         function renderTable() {
-            const filterSiteVal = document.getElementById('filterSite').value;
-            const filterShiftVal = document.getElementById('filterShift').value;
-            const filterTxVal = document.getElementById('filterTx').value;
+            const filterSiteVal = (document.getElementById('filterSite').value || 'ALL').trim().toUpperCase();
+            const filterShiftVal = (document.getElementById('filterShift').value || 'ALL').trim();
+            const filterTxVal = (document.getElementById('filterTx').value || 'ALL').trim().toUpperCase();
             const startDateVal = document.getElementById('startDate').value;
             const endDateVal = document.getElementById('endDate').value;
 
             const tbody = document.getElementById('logsTableBody');
-            
+
             document.getElementById('statActiveSite').innerText = filterSiteVal === 'ALL' ? 'ALL SITE' : filterSiteVal;
+
+            const startBoundary = parseLocalDayBoundary(startDateVal, false);
+            const endBoundary = parseLocalDayBoundary(endDateVal, true);
 
             // Filter Data Sesuai Pilihan Dropdown & Tanggal
             currentlyFilteredLogs = allLogs.filter(item => {
-                const matchSite = (filterSiteVal === 'ALL') || (item.site_name === filterSiteVal);
-                
-                const itemShift = item.shift ? item.shift.toString().trim() : '';
-                const matchShift = (filterShiftVal === 'ALL') || (itemShift.toLowerCase() === filterShiftVal.toLowerCase());
+                const itemSite = (item.site_name || '').toString().trim().toUpperCase();
+                const matchSite = (filterSiteVal === 'ALL') || (itemSite === filterSiteVal);
 
-                const txType = item.receipt_issued ? item.receipt_issued.toString().trim().toUpperCase() : '';
+                const itemShift = (item.shift || '').toString().trim().toLowerCase();
+                const matchShift = (filterShiftVal === 'ALL') || (itemShift === filterShiftVal.toLowerCase());
+
+                const txType = (item.receipt_issued || '').toString().trim().toUpperCase();
                 const matchTx = (filterTxVal === 'ALL') || (txType === filterTxVal);
 
                 let matchDate = true;
-                if (item.created_at) {
-                    const itemDate = new Date(item.created_at);
-                    if (startDateVal) {
-                        const start = new Date(startDateVal);
-                        start.setHours(0, 0, 0, 0);
-                        if (itemDate < start) matchDate = false;
-                    }
-                    if (endDateVal) {
-                        const end = new Date(endDateVal);
-                        end.setHours(23, 59, 59, 999);
-                        if (itemDate > end) matchDate = false;
+                if (startBoundary || endBoundary) {
+                    if (!item.created_at) {
+                        matchDate = false;
+                    } else {
+                        const itemDate = new Date(item.created_at);
+                        if (isNaN(itemDate.getTime())) {
+                            matchDate = false;
+                        } else {
+                            if (startBoundary && itemDate < startBoundary) matchDate = false;
+                            if (endBoundary && itemDate > endBoundary) matchDate = false;
+                        }
                     }
                 }
 
@@ -428,7 +450,7 @@
             // Update Kartu Statistik Jenis Transaksi Dinamis
             const txLabel = document.getElementById('statTxLabel');
             const txAmount = document.getElementById('statTxAmount');
-            
+
             let totalVolume = 0;
             if (filterTxVal === 'ISSUED') {
                 txLabel.innerText = "Total Solar Issued";
@@ -458,7 +480,8 @@
 
             // HITUNG SISA STOK REALTIME KHUSUS DARI SITE YANG SEDANG DIPILIH
             const siteLogsForStock = allLogs.filter(item => {
-                return (filterSiteVal === 'ALL') || (item.site_name === filterSiteVal);
+                const itemSite = (item.site_name || '').toString().trim().toUpperCase();
+                return (filterSiteVal === 'ALL') || (itemSite === filterSiteVal);
             });
 
             const totalReceiptSite = siteLogsForStock
@@ -495,10 +518,10 @@
             const paginatedLogs = currentlyFilteredLogs.slice(startIndex, endIndex);
 
             // Update UI Informasi Pagination
-            document.getElementById('paginationInfo').innerText = totalItems > 0 
+            document.getElementById('paginationInfo').innerText = totalItems > 0
                 ? `Menampilkan ${startIndex + 1} - ${endIndex} dari ${totalItems} data`
                 : `Menampilkan 0 data`;
-            
+
             document.getElementById('pageIndicator').innerText = `Halaman ${currentPage} dari ${totalPages}`;
             document.getElementById('prevBtn').disabled = (currentPage === 1);
             document.getElementById('nextBtn').disabled = (currentPage === totalPages || totalItems === 0);
@@ -512,7 +535,7 @@
             tbody.innerHTML = paginatedLogs.map((log) => {
                 const dateObj = new Date(log.created_at);
                 const timeStr = dateObj.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-                
+
                 const tx = log.receipt_issued ? log.receipt_issued.toString().trim().toUpperCase() : '';
                 let badgeStyle = "bg-slate-100 text-slate-600";
                 if (tx === 'ISSUED') badgeStyle = "bg-rose-50 text-rose-700 border border-rose-200";
@@ -664,12 +687,23 @@
 
         // Export Excel dengan Penyesuaian Tanggal Produksi & Shift Sesuai Aturan Site
         function exportToExcel() {
-            if (currentlyFilteredLogs.length === 0) {
+            const startDateVal = document.getElementById('startDate').value;
+            const endDateVal = document.getElementById('endDate').value;
+            const filterSite = document.getElementById('filterSite').value;
+
+            // Jika filter tanggal kosong, export semua data yang termuat; jika ada filter, export data yang sesuai filter
+            const rowsToExport = (!startDateVal && !endDateVal && filterSite === 'ALL' &&
+                document.getElementById('filterShift').value === 'ALL' &&
+                document.getElementById('filterTx').value === 'ALL')
+                ? allLogs
+                : currentlyFilteredLogs;
+
+            if (!rowsToExport || rowsToExport.length === 0) {
                 alert("Tidak ada data untuk diexport!");
                 return;
             }
 
-            const excelData = currentlyFilteredLogs.map((log, index) => {
+            const excelData = rowsToExport.map((log, index) => {
                 let tglStr = '-';
                 let jamStr = '-';
                 let bulanStr = '-';
@@ -677,7 +711,7 @@
 
                 if (log.created_at) {
                     const d = new Date(log.created_at);
-                    let hour = d.getHours();
+                    const hour = d.getHours();
 
                     if (hour < 7) {
                         d.setDate(d.getDate() - 1);
@@ -689,7 +723,7 @@
                     }
 
                     tglStr = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/\./g, '-');
-                    
+
                     const dOriginal = new Date(log.created_at);
                     jamStr = dOriginal.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
                     bulanStr = d.toLocaleDateString('id-ID', { month: 'long' }).toUpperCase();
@@ -721,8 +755,7 @@
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "Fuel Logs");
 
-            const siteFilter = document.getElementById('filterSite').value;
-            const fileName = `Fuel_Logs_${siteFilter}_${new Date().toISOString().split('T')[0]}.xlsx`;
+            const fileName = `Fuel_Logs_${filterSite}_${getLocalDateInputValue(new Date())}.xlsx`;
             XLSX.writeFile(workbook, fileName);
         }
 
@@ -740,5 +773,3 @@
         // Realtime polling setiap 30 detik
         setInterval(fetchLogs, 30000);
     </script>
-</body>
-</html>
