@@ -378,19 +378,38 @@
             document.getElementById('endDate').value = today;
         }
 
+        // Ambil seluruh baris dari Supabase per 1000 baris agar tidak terpotong limit PostgREST
         async function fetchLogs() {
-            const { data, error } = await supabaseClient
-                .from('fuel_logs')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(5000);
+            const pageSize = 1000;
+            let from = 0;
+            let combinedData = [];
 
-            if (error) {
-                console.error("Error fetching logs:", error);
-                return;
+            while (true) {
+                const { data, error } = await supabaseClient
+                    .from('fuel_logs')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .range(from, from + pageSize - 1);
+
+                if (error) {
+                    console.error("Error fetching logs:", error);
+                    return;
+                }
+
+                if (!data || data.length === 0) {
+                    break;
+                }
+
+                combinedData = combinedData.concat(data);
+
+                if (data.length < pageSize) {
+                    break;
+                }
+
+                from += pageSize;
             }
 
-            allLogs = Array.isArray(data) ? data : [];
+            allLogs = combinedData;
             renderTable();
         }
 
@@ -691,7 +710,6 @@
             const endDateVal = document.getElementById('endDate').value;
             const filterSite = document.getElementById('filterSite').value;
 
-            // Jika filter tanggal kosong, export semua data yang termuat; jika ada filter, export data yang sesuai filter
             const rowsToExport = (!startDateVal && !endDateVal && filterSite === 'ALL' &&
                 document.getElementById('filterShift').value === 'ALL' &&
                 document.getElementById('filterTx').value === 'ALL')
